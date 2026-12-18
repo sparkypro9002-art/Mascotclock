@@ -126,12 +126,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (AlarmService.isRinging && AlarmService.currentLockVolume &&
-            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
-        ) {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (shouldBlockVolumeKey(keyCode)) {
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (shouldBlockVolumeKey(keyCode)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
+    private fun shouldBlockVolumeKey(keyCode: Int): Boolean {
+        return AlarmService.isRinging && AlarmService.currentLockVolume &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_MUTE)
     }
 }
