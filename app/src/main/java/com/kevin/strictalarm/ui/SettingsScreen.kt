@@ -54,23 +54,31 @@ fun SettingsScreen(
             val prefs = context.getSharedPreferences("strict_alarm_prefs", android.content.Context.MODE_PRIVATE)
             val streak = prefs.getInt("wake_up_streak", 0)
             
-            var defaultRingtoneName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Default ringtone") }
+            var defaultRingtoneName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Built-in Annoying Alarm") }
             val ringtoneLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
                 if (result.resultCode == android.app.Activity.RESULT_OK) {
                     val uri: android.net.Uri? = result.data?.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-                    val uriStr = uri?.toString() ?: ""
+                    val uriStr = uri?.toString() ?: "Silent"
                     prefs.edit().putString("default_alarm_sound", uriStr).apply()
-                    val ringtone = android.media.RingtoneManager.getRingtone(context, uri)
-                    defaultRingtoneName = ringtone?.getTitle(context) ?: "Selected Sound"
+                    defaultRingtoneName = if (uri == null) {
+                        "Silent"
+                    } else {
+                        val ringtone = android.media.RingtoneManager.getRingtone(context, uri)
+                        ringtone?.getTitle(context) ?: "Selected Sound"
+                    }
                 }
             }
             
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 val savedUri = prefs.getString("default_alarm_sound", "")
-                if (!savedUri.isNullOrEmpty()) {
-                    val uri = android.net.Uri.parse(savedUri)
-                    val ringtone = android.media.RingtoneManager.getRingtone(context, uri)
-                    defaultRingtoneName = ringtone?.getTitle(context) ?: "Selected Sound"
+                defaultRingtoneName = when {
+                    savedUri == "Silent" -> "Silent"
+                    !savedUri.isNullOrEmpty() -> {
+                        val uri = android.net.Uri.parse(savedUri)
+                        val ringtone = android.media.RingtoneManager.getRingtone(context, uri)
+                        ringtone?.getTitle(context) ?: "Selected Sound"
+                    }
+                    else -> "Built-in Annoying Alarm"
                 }
             }
             

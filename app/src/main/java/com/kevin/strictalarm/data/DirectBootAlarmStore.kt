@@ -80,7 +80,7 @@ object DirectBootAlarmStore {
                             cameraObject = obj.optString("cameraObject", ""),
                             mathOperations = obj.optString("mathOperations", "Addition,Subtraction"),
                             mathDifficulty = obj.optString("mathDifficulty", "Easy"),
-                            volumePercent = obj.optInt("volumePercent", 100),
+                            volumePercent = obj.optInt("volumePercent", 85),
                             lockVolumeWhileRinging = obj.optBoolean("lockVolumeWhileRinging", true)
                         )
                     )
@@ -122,7 +122,7 @@ object DirectBootAlarmStore {
                 cameraObject = obj.optString("cameraObject", ""),
                 mathOperations = obj.optString("mathOperations", "Addition,Subtraction"),
                 mathDifficulty = obj.optString("mathDifficulty", "Easy"),
-                volumePercent = obj.optInt("volumePercent", 100),
+                volumePercent = obj.optInt("volumePercent", 85),
                 lockVolumeWhileRinging = obj.optBoolean("lockVolumeWhileRinging", true)
             )
         }.getOrNull()

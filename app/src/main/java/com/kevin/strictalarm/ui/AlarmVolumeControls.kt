@@ -29,13 +29,13 @@ fun AlarmVolumeControls(
                     Spacer(Modifier.width(12.dp))
                     Text("Alarm Volume", color = onSurfaceDark, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text("$volumePercent%", color = primaryDark, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("${volumePercent.coerceIn(0, 85)}%", color = primaryDark, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
             Slider(
-                value = volumePercent / 100f,
-                onValueChange = { onVolumeChange((it * 100).roundToInt().coerceIn(0, 100)) },
-                valueRange = 0f..1f,
+                value = (volumePercent.coerceIn(0, 85)) / 100f,
+                onValueChange = { onVolumeChange((it * 100).roundToInt().coerceIn(0, 85)) },
+                valueRange = 0f..0.85f,
                 colors = SliderDefaults.colors(thumbColor = primaryDark, activeTrackColor = primaryDark)
             )
             Spacer(Modifier.height(8.dp))

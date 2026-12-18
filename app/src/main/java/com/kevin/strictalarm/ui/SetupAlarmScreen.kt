@@ -55,9 +55,17 @@ fun SetupAlarmScreen(viewModel: AlarmViewModel? = null, alarm: AlarmEntity? = nu
     var selectedChallenge by remember { mutableStateOf(alarm?.challengeType ?: "None") }
     var repeatDays by remember { mutableStateOf(alarm?.daysOfWeek ?: "Never") }
     var soundUri by remember { mutableStateOf(alarm?.soundUri ?: "") }
-    var soundName by remember { mutableStateOf(alarm?.soundName ?: "Default") }
+    var soundName by remember {
+        mutableStateOf(
+            if ((alarm?.soundUri ?: "").isEmpty() && (alarm?.soundName.isNullOrBlank() || alarm?.soundName == "Default")) {
+                "Built-in Annoying Alarm"
+            } else {
+                alarm?.soundName ?: "Built-in Annoying Alarm"
+            }
+        )
+    }
     var vibrationEnabled by remember { mutableStateOf(alarm?.vibrationEnabled ?: true) }
-    var volumePercent by remember { mutableIntStateOf(alarm?.volumePercent ?: 100) }
+    var volumePercent by remember { mutableIntStateOf((alarm?.volumePercent ?: 85).coerceIn(0, 85)) }
     var lockVolumeWhileRinging by remember { mutableStateOf(alarm?.lockVolumeWhileRinging ?: true) }
     var showRepeatDialog by remember { mutableStateOf(false) }
     var qrCodeData by remember { mutableStateOf(alarm?.qrCodeData ?: "") }

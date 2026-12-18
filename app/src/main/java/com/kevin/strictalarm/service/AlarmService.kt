@@ -16,6 +16,7 @@ import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.VibrationAttributes
@@ -23,8 +24,12 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import com.kevin.strictalarm.MainActivity
+import com.kevin.strictalarm.R
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,12 +64,21 @@ class AlarmService : Service() {
     private var audioFocusRequest: AudioFocusRequest? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var toneFallbackJob: Job? = null
+    private var textToSpeech: TextToSpeech? = null
+    @Volatile
+    private var isTtsReady = false
+    private var ttsLoopJob: Job? = null
+    private val mediaPlayerLock = Any()
 
     companion object {
         const val NOTIFICATION_ID = 1001
         const val CHANNEL_ID = "my_strict_alarm_channel_v3"
         private const val SERVICE_WAKE_LOCK_TAG = "MyStrictAlarm:AlarmServiceWakeLock"
         private const val SERVICE_WAKE_LOCK_TIMEOUT_MS = 60 * 60 * 1000L
+        private const val TTS_INTERVAL_MS = 4_000L
+        private const val TTS_WAKE_LINE =
+            "WAKE UP! GET OUT OF BED RIGHT NOW! SOLVE THE CHALLENGE TO STOP THIS!"
+        private const val DUCKED_ALARM_VOLUME = 0.45f
 
         var isRinging = false
         var currentChallengeType = "None"
@@ -76,7 +90,7 @@ class AlarmService : Service() {
         var currentVibrationEnabled = true
         var currentMathOperations = ""
         var currentMathDifficulty = ""
-        var currentVolumePercent = 100
+        var currentVolumePercent = 85
         var currentLockVolume = true
 
         private val _ringingState = MutableStateFlow<AlarmRingingState?>(null)
@@ -265,6 +279,13 @@ class AlarmService : Service() {
         }
     }
 
+    private fun alarmSpeechAttributes(): AudioAttributes {
+        return AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
+
     private fun playRingtone(soundUriStr: String) {
         stopPlayback()
         if (soundUriStr == "Silent") return
@@ -276,12 +297,16 @@ class AlarmService : Service() {
 
         if (soundUriStr.isEmpty() && defaultPrefSound == "Silent") return
 
+        startTtsAlarmLoop()
+
+        val builtInDefaultUri = Uri.parse("android.resource://$packageName/${R.raw.annoying_alarm}")
         val candidateUris = buildList<Uri> {
             if (soundUriStr.isNotEmpty()) {
                 runCatching { Uri.parse(soundUriStr) }.getOrNull()?.let(::add)
             } else if (defaultPrefSound.isNotEmpty()) {
                 runCatching { Uri.parse(defaultPrefSound) }.getOrNull()?.let(::add)
             }
+            add(builtInDefaultUri)
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let(::add)
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let(::add)
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.let(::add)
@@ -294,7 +319,16 @@ class AlarmService : Service() {
             val started = runCatching {
                 player.apply {
                     setAudioAttributes(attrs)
-                    setDataSource(this@AlarmService, uri)
+                    if (uri == builtInDefaultUri) {
+                        val setByUri = runCatching { setDataSource(this@AlarmService, uri) }.isSuccess
+                        if (!setByUri) {
+                            resources.openRawResourceFd(R.raw.annoying_alarm).use { afd ->
+                                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                            }
+                        }
+                    } else {
+                        setDataSource(this@AlarmService, uri)
+                    }
                     isLooping = true
                     setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                     prepare()
@@ -303,7 +337,9 @@ class AlarmService : Service() {
             }.isSuccess
 
             if (started) {
-                mediaPlayer = player
+                synchronized(mediaPlayerLock) {
+                    mediaPlayer = player
+                }
                 return
             } else {
                 runCatching { player.release() }
@@ -314,11 +350,102 @@ class AlarmService : Service() {
         startToneGeneratorFallback()
     }
 
+    private fun startTtsAlarmLoop() {
+        stopTts()
+        var ttsInstance: TextToSpeech? = null
+        ttsInstance = TextToSpeech(applicationContext) { status ->
+            val currentTts = ttsInstance ?: return@TextToSpeech
+            if (status != TextToSpeech.SUCCESS || !isRinging || textToSpeech !== currentTts) {
+                runCatching { currentTts.shutdown() }
+                return@TextToSpeech
+            }
+
+            runCatching {
+                currentTts.setAudioAttributes(alarmSpeechAttributes())
+                val langResult = currentTts.setLanguage(Locale.US)
+                if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    currentTts.setLanguage(Locale.getDefault())
+                }
+                currentTts.setPitch(1.15f)
+                currentTts.setSpeechRate(1.18f)
+                currentTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        setMediaPlayerDucking(true)
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        setMediaPlayerDucking(false)
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        setMediaPlayerDucking(false)
+                    }
+
+                    override fun onError(utteranceId: String?, errorCode: Int) {
+                        setMediaPlayerDucking(false)
+                    }
+
+                    override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                        setMediaPlayerDucking(false)
+                    }
+                })
+                isTtsReady = true
+            }.onFailure {
+                isTtsReady = false
+                return@TextToSpeech
+            }
+
+            ttsLoopJob?.cancel()
+            ttsLoopJob = serviceScope.launch(Dispatchers.Main) {
+                var utteranceCounter = 0L
+                while (isActive && isRinging && isTtsReady && textToSpeech === currentTts) {
+                    val params = Bundle().apply {
+                        putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
+                    }
+                    val utteranceId = "strict_alarm_tts_${utteranceCounter++}"
+                    runCatching {
+                        currentTts.speak(
+                            TTS_WAKE_LINE,
+                            TextToSpeech.QUEUE_FLUSH,
+                            params,
+                            utteranceId
+                        )
+                    }
+                    delay(TTS_INTERVAL_MS)
+                }
+            }
+        }
+        textToSpeech = ttsInstance
+    }
+
+    private fun setMediaPlayerDucking(ducked: Boolean) {
+        val gain = if (ducked) DUCKED_ALARM_VOLUME else 1.0f
+        synchronized(mediaPlayerLock) {
+            runCatching {
+                mediaPlayer?.setVolume(gain, gain)
+            }
+        }
+    }
+
+    private fun stopTts() {
+        ttsLoopJob?.cancel()
+        ttsLoopJob = null
+        isTtsReady = false
+        val tts = textToSpeech
+        textToSpeech = null
+        if (tts != null) {
+            runCatching { tts.stop() }
+            runCatching { tts.shutdown() }
+        }
+        setMediaPlayerDucking(false)
+    }
+
     private fun startToneGeneratorFallback() {
         toneFallbackJob?.cancel()
         toneFallbackJob = serviceScope.launch {
             val toneGen = runCatching {
-                ToneGenerator(AudioManager.STREAM_ALARM, 100)
+                ToneGenerator(AudioManager.STREAM_ALARM, 85)
             }.getOrNull() ?: return@launch
 
             try {
@@ -333,15 +460,18 @@ class AlarmService : Service() {
     }
 
     private fun stopPlayback() {
+        stopTts()
         toneFallbackJob?.cancel()
         toneFallbackJob = null
-        mediaPlayer?.let { player ->
-            runCatching {
-                if (player.isPlaying) player.stop()
+        synchronized(mediaPlayerLock) {
+            mediaPlayer?.let { player ->
+                runCatching {
+                    if (player.isPlaying) player.stop()
+                }
+                runCatching { player.release() }
             }
-            runCatching { player.release() }
+            mediaPlayer = null
         }
-        mediaPlayer = null
     }
 
     private fun startVibration() {

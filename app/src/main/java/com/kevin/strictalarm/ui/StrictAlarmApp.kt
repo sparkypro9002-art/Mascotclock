@@ -82,7 +82,8 @@ fun StrictAlarmApp(
     qrCodeName: String = "",
     cameraObject: String = "",
     mathOperations: String = "",
-    mathDifficulty: String = ""
+    mathDifficulty: String = "",
+    onWakeUpDismissed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val hasAllPermissions = remember {
@@ -112,7 +113,7 @@ fun StrictAlarmApp(
     var activeMathDifficulty by remember { mutableStateOf(mathDifficulty) }
     var activeSoundUri by remember { mutableStateOf("") }
     var activeVibrationEnabled by remember { mutableStateOf(true) }
-    var activeVolumePercent by remember { mutableIntStateOf(100) }
+    var activeVolumePercent by remember { mutableIntStateOf(85) }
     var activeLockVolume by remember { mutableStateOf(true) }
 
     val ringingState by AlarmService.ringingState.collectAsState()
@@ -273,6 +274,8 @@ fun StrictAlarmApp(
                                     mathOperations = activeMathOperations,
                                     mathDifficulty = activeMathDifficulty,
                                     onStopAlarm = {
+                                        val launchedFromWakeUp = activity.intent.getBooleanExtra("IS_WAKE_UP", false)
+                                        onWakeUpDismissed()
                                         context.stopService(Intent(context, AlarmService::class.java))
                                         DirectBootAlarmStore.clearPendingSnooze(context)
 
@@ -327,13 +330,15 @@ fun StrictAlarmApp(
                                                 .apply()
                                         }
 
-                                        if (activity.intent.getBooleanExtra("IS_WAKE_UP", false)) {
+                                        if (launchedFromWakeUp) {
                                             activity.finish()
                                         } else {
                                             currentScreen = "Alarms"
                                         }
                                     },
                                     onSnoozeAlarm = {
+                                        val launchedFromWakeUp = activity.intent.getBooleanExtra("IS_WAKE_UP", false)
+                                        onWakeUpDismissed()
                                         context.stopService(Intent(context, AlarmService::class.java))
 
                                         val alarmId = if (AlarmService.isRinging) {
@@ -358,7 +363,7 @@ fun StrictAlarmApp(
                                         )
                                         AlarmScheduler(context).scheduleSnooze(payload, triggerTime)
 
-                                        if (activity.intent.getBooleanExtra("IS_WAKE_UP", false)) {
+                                        if (launchedFromWakeUp) {
                                             activity.finish()
                                         } else {
                                             currentScreen = "Alarms"

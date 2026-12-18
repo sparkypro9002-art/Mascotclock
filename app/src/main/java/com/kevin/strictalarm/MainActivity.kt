@@ -82,7 +82,12 @@ class MainActivity : ComponentActivity() {
                         qrCodeName = qrCodeName,
                         cameraObject = cameraObject,
                         mathOperations = mathOperations,
-                        mathDifficulty = mathDifficulty
+                        mathDifficulty = mathDifficulty,
+                        onWakeUpDismissed = {
+                            launchWakeUpSignal = false
+                            intent.removeExtra("IS_WAKE_UP")
+                            applyWakeUpWindowFlags(false)
+                        }
                     )
                 }
             }
@@ -98,7 +103,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isWakeUpIntent(intent: Intent?): Boolean {
-        return (intent?.getBooleanExtra("IS_WAKE_UP", false) == true) || AlarmService.isRinging
+        return intent?.getBooleanExtra("IS_WAKE_UP", false) == true
     }
 
     private fun applyWakeUpWindowFlags(enable: Boolean) {

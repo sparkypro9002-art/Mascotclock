@@ -19,6 +19,6 @@ data class AlarmEntity(
     val cameraObject: String = "",
     val mathOperations: String = "Addition,Subtraction",
     val mathDifficulty: String = "Easy",
-    val volumePercent: Int = 100,
+    val volumePercent: Int = 85,
     val lockVolumeWhileRinging: Boolean = true
 )

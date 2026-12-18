@@ -26,6 +26,7 @@ class AlarmScheduler(private val context: Context) : AlarmSchedulingTarget {
         const val ACTION_ALARM_TRIGGER = "com.kevin.strictalarm.ACTION_ALARM_TRIGGER"
         const val ACTION_ALARM_SNOOZE = "com.kevin.strictalarm.ACTION_ALARM_SNOOZE"
         private const val SNOOZE_REQUEST_CODE_OFFSET = 100_000
+        private const val SHOW_REQUEST_CODE_OFFSET = 200_000
     }
 
     fun canScheduleExactAlarms(): Boolean {
@@ -158,7 +159,7 @@ class AlarmScheduler(private val context: Context) : AlarmSchedulingTarget {
         }
         return PendingIntent.getActivity(
             context,
-            alarmId.coerceAtLeast(0),
+            SHOW_REQUEST_CODE_OFFSET + alarmId.coerceAtLeast(0),
             showActivityIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
